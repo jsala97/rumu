@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'app_info.dart';
+import '../app_info.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});

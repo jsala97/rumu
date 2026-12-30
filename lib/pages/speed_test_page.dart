@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'net_test.dart';
+import '../data/net_test.dart';
 
 class SpeedTestPage extends StatefulWidget {
   const SpeedTestPage({super.key});

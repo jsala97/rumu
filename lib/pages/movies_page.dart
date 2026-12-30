@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'iptv_source.dart';
+import '../data/iptv_source.dart';
 import 'player_page.dart';
-import 'category_prefs.dart';
-import 'favorites_store.dart';
-import 'tmdb.dart';
+import '../data/category_prefs.dart';
+import '../data/favorites_store.dart';
+import '../data/tmdb.dart';
 
 class MoviesPage extends StatefulWidget {
   final IptvSource source;
@@ -16,16 +17,37 @@ class MoviesPage extends StatefulWidget {
 }
 
 class _MoviesPageState extends State<MoviesPage> {
-  late final Future<void> _load = _fetch();
+  late Future<void> _load = _fetch();
   List<Category> _categories = [];
   List<Movie> _movies = [];
   String? _selectedCat;
   String _search = '';
+  String _sort = 'recent';
+  Timer? _searchTimer;
 
   CategoryPrefs _catPrefs = CategoryPrefs({}, []);
 
   static const _favCat = '__fav__';
   Set<String> _favs = {};
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reloadCatalog() async {
+    await widget.source.clearCache();
+    if (!mounted) return;
+    setState(() => _load = _fetch());
+  }
+
+  void _onSearchChanged(String v) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _search = v);
+    });
+  }
 
   Future<void> _fetch() async {
     final results = await Future.wait([
@@ -187,6 +209,11 @@ class _MoviesPageState extends State<MoviesPage> {
         title: const Text('Películas'),
         actions: [
           IconButton(
+            tooltip: 'Recargar películas',
+            icon: const Icon(Icons.sync),
+            onPressed: _reloadCatalog,
+          ),
+          IconButton(
             tooltip: 'Gestionar categorías',
             icon: const Icon(Icons.tune),
             onPressed: _manageCats,
@@ -200,7 +227,7 @@ class _MoviesPageState extends State<MoviesPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return Center(child: Text('Error: ${snap.error}'));
+            return Center(child: Text('Error: ${safeError(snap.error!)}'));
           }
           if (_movies.isEmpty) {
             return const Center(
@@ -217,6 +244,15 @@ class _MoviesPageState extends State<MoviesPage> {
                     : m.categoryId == _selectedCat;
             return inCat && m.name.toLowerCase().contains(q);
           }).toList();
+
+          if (_sort == 'rating') {
+            visible.sort((a, b) =>
+                (double.tryParse(b.rating ?? '') ?? -1)
+                    .compareTo(double.tryParse(a.rating ?? '') ?? -1));
+          } else if (_sort == 'name') {
+            visible.sort(
+                (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+          }
 
           return Row(
             children: [
@@ -252,13 +288,40 @@ class _MoviesPageState extends State<MoviesPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.all(8),
-                      child: TextField(
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Buscar película',
-                          border: OutlineInputBorder(),
-                        ),
-                        onChanged: (v) => setState(() => _search = v),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.search),
+                                hintText: 'Buscar película',
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: _onSearchChanged,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          DropdownButton<String>(
+                            value: _sort,
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'recent',
+                                child: Text('Recientes'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'rating',
+                                child: Text('Mejor valoradas'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'name',
+                                child: Text('Nombre A-Z'),
+                              ),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => _sort = v);
+                            },
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(

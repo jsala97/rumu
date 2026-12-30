@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'settings.dart';
+import '../data/settings.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -14,6 +14,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _mode = 'dark';
   int _accent = 0xFF5B8DEF;
   bool _clean = true;
+  String _streamFormat = 'm3u8';
   final _tmdbKey = TextEditingController();
 
   @override
@@ -22,25 +23,31 @@ class _SettingsPageState extends State<SettingsPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _tmdbKey.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final a = await AppSettings.audioLang();
     final s = await AppSettings.subLang();
     final m = await AppSettings.themeMode(); 
     final c = await AppSettings.accent();
     final cl = await AppSettings.cleanNames();
-
-    
+    final sf = await AppSettings.streamFormat();
 
     if (mounted) {
       final k = await AppSettings.tmdbKey();
       setState(() {
-      _mode = m; 
-      _accent = c;
-      _audio = a;
-      _sub = s;
-      _clean = cl;
-      _tmdbKey.text = k;
-    });
+        _mode = m;
+        _accent = c;
+        _audio = a;
+        _sub = s;
+        _clean = cl;
+        _streamFormat = sf;
+        _tmdbKey.text = k;
+      });
     }
   }
 
@@ -62,11 +69,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Ajustes')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -148,6 +155,24 @@ class _SettingsPageState extends State<SettingsPage> {
                     AppSettings.setCleanNames(v);
                     cleanNamesNotifier.value = v;
                   },
+                ),
+                ListTile(
+                  title: const Text('Formato de directo (Xtream)'),
+                  subtitle: const Text(
+                    'Si falla un formato, el reproductor prueba el otro automáticamente',
+                  ),
+                  trailing: _dropdown(
+                    _streamFormat,
+                    const {
+                      'm3u8': 'HLS (.m3u8)',
+                      'ts': 'MPEG-TS (.ts)',
+                    },
+                    (v) {
+                      setState(() => _streamFormat = v);
+                      AppSettings.setStreamFormat(v);
+                      streamFormatNotifier.value = v;
+                    },
+                  ),
                 ),
 
                 ListTile(

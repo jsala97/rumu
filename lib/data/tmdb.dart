@@ -133,7 +133,7 @@ class Tmdb {
     for (final c in candidates) {
       final data = await _get('search/$kind', {
         'query': c,
-        if (year != null) yearParam: year,
+        yearParam: ?year,
       });
       final results =
           ((data['results'] as List?) ?? []).cast<Map<String, dynamic>>();

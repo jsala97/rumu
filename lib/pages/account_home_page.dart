@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'channels_page.dart';
-import 'iptv_source.dart';
+import '../data/iptv_source.dart';
 import 'movies_page.dart';
 import 'series_page.dart';
 import 'continue_page.dart';
@@ -26,6 +26,51 @@ class _AccountHomePageState extends State<AccountHomePage> {
   bool _moviesOpened = false;
   bool _seriesOpened = false;
 
+  void _showAccountInfo(AccountInfo info) {
+    final exp = info.expDate?.toLocal();
+    String expText;
+    if (exp == null) {
+      expText = 'Sin caducidad';
+    } else {
+      final d = exp.day.toString().padLeft(2, '0');
+      final m = exp.month.toString().padLeft(2, '0');
+      final days = exp.difference(DateTime.now()).inDays;
+      final suffix = days >= 0 ? ' ($days días)' : ' (caducada)';
+      expText = '$d/$m/${exp.year}$suffix';
+    }
+    final conns = (info.activeCons != null && info.maxConnections != null)
+        ? '${info.activeCons} / ${info.maxConnections}'
+        : info.maxConnections != null
+            ? 'Máx. ${info.maxConnections}'
+            : null;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Estado de la cuenta'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (info.status != null) Text('Estado: ${info.status}'),
+            const SizedBox(height: 6),
+            Text('Caducidad: $expText'),
+            if (conns != null) ...[
+              const SizedBox(height: 6),
+              Text('Conexiones: $conns'),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final channels = ChannelsPage(
@@ -34,6 +79,7 @@ class _AccountHomePageState extends State<AccountHomePage> {
       epgUrl: widget.epgUrl,
     );
     if (!widget.source.supportsVod) return channels;
+    final info = widget.source.accountInfo;
 
     return Scaffold(
       body: Row(
@@ -46,6 +92,30 @@ class _AccountHomePageState extends State<AccountHomePage> {
               if (i == 1) _moviesOpened = true;
               if (i == 2) _seriesOpened = true;
             }),
+            trailing: Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (info != null)
+                        IconButton(
+                          tooltip: 'Estado de la cuenta',
+                          icon: const Icon(Icons.badge_outlined),
+                          onPressed: () => _showAccountInfo(info),
+                        ),
+                      IconButton(
+                        tooltip: 'Cambiar de cuenta',
+                        icon: const Icon(Icons.logout),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             destinations: const [
               NavigationRailDestination(
                 icon: Icon(Icons.live_tv),

@@ -37,6 +37,8 @@ flutter run -d windows
 | F / F11 / Esc | Pantalla completa / salir  |
 | I             | Guía del canal             |
 | S             | Audio y subtítulos         |
+| C             | Panel de canales/episodios |
+| A             | Ajuste de imagen           |
 
 ## Privacidad
 

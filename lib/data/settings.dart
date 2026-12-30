@@ -87,6 +87,11 @@ class AppSettings {
   static Future<void> setVolume(double v) async =>
       (await _p).setDouble('volume', v);
 
+  static Future<String> streamFormat() async =>
+      (await _p).getString('stream_format') ?? 'm3u8';
+  static Future<void> setStreamFormat(String v) async =>
+      (await _p).setString('stream_format', v);
+
   static const _secure = FlutterSecureStorage();
 
   static Future<String> tmdbKey() async =>
@@ -114,9 +119,11 @@ Future<void> loadAppearance() async {
   };
   accentNotifier.value = Color(await AppSettings.accent());
   cleanNamesNotifier.value = await AppSettings.cleanNames();
+  streamFormatNotifier.value = await AppSettings.streamFormat();
 }
 
 final cleanNamesNotifier = ValueNotifier<bool>(true);
+final streamFormatNotifier = ValueNotifier<String>('m3u8');
 
 const _sup = {
   'ᴴ': 'H', 'ᴰ': 'D', 'ᴿ': 'R', 'ᴬ': 'A', 'ᵂ': 'W', 'ᶠ': 'F', 'ᵁ': 'U',

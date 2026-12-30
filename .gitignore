@@ -52,4 +52,8 @@ app.*.map.json
 *.m3u8
 secrets/
 
+
+#Archibo explicacion de subit
+COMO_PROBAR_Y_SUBIR.md
+
 run.bat

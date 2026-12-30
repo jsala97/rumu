@@ -1,3 +1,7 @@
+/// Quita las direcciones del texto del error, porque pueden llevar usuario y contraseña.
+String safeError(Object e) =>
+    '$e'.replaceAll(RegExp(r'https?://\S+'), '[url]');
+
 class Category {
   final String id;
   final String name;
@@ -10,7 +14,6 @@ class Channel {
   final String categoryId;
   final String url;
   final String? epgId;
-  //Channel(this.id, this.name, this.categoryId, this.url, {this.epgId});
   final String? logo;
   Channel(this.id, this.name, this.categoryId, this.url, {this.epgId, this.logo});
 }
@@ -51,8 +54,24 @@ class MovieInfo {
   });
 }
 
+class AccountInfo {
+  final String? status;
+  final DateTime? expDate;
+  final int? activeCons;
+  final int? maxConnections;
+  AccountInfo({
+    this.status,
+    this.expDate,
+    this.activeCons,
+    this.maxConnections,
+  });
+}
+
 abstract class IptvSource {
   bool get supportsVod;
+  String? get detectedEpgUrl => null;
+  AccountInfo? get accountInfo => null;
+  Future<void> clearCache() async {}
   Future<bool> login();
   Future<List<Category>> liveCategories();
   Future<List<Channel>> liveStreams();

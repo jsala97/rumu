@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'account.dart';
-import 'server_test.dart';
+import '../data/account.dart';
+import '../data/server_test.dart';
 
 class ServerPickerPage extends StatefulWidget {
   final Account account;

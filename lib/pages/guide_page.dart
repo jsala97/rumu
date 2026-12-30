@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'epg.dart';
-import 'iptv_source.dart';
-import 'settings.dart';
+import '../data/epg.dart';
+import '../data/iptv_source.dart';
+import '../data/settings.dart';
 
 String _hhmm(DateTime d) {
   final l = d.toLocal();
@@ -37,6 +38,21 @@ class _GuidePageState extends State<GuidePage> {
   static const _hours = 3;
   static const _nameW = 200.0;
   DateTime _start = _slot(DateTime.now().subtract(const Duration(minutes: 30)));
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   void _shift(int hours) {
     setState(() => _start = _start.add(Duration(hours: hours)));
@@ -125,9 +141,7 @@ class _GuidePageState extends State<GuidePage> {
         waitDuration: const Duration(milliseconds: 500),
         child: Material(
           color: isNow
-              ? const Color(0xFFffffff).withValues(alpha: 0.35)
-              //? cs.primary.withValues(alpha: 0.35)
-              //? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black).withValues(alpha: 0.35)
+              ? cs.primary.withValues(alpha: 0.25)
               : cs.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(8),
           clipBehavior: Clip.antiAlias,

@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'iptv_source.dart';
+import 'settings.dart';
 
 String? _str(dynamic v) {
   if (v == null) return null;
@@ -10,13 +13,93 @@ String? _str(dynamic v) {
 }
 
 class XtreamApi implements IptvSource {
-  // Si tuviste que cambiar a .ts para que funcionara, pon 'ts' aquí.
-  static const streamExt = 'm3u8';
+  static const cacheTtl = Duration(hours: 6);
+  static const _cacheActions = [
+    'get_live_categories',
+    'get_live_streams',
+    'get_vod_categories',
+    'get_vod_streams',
+    'get_series_categories',
+    'get_series',
+  ];
 
   final String base;
   final String user;
   final String pass;
-  XtreamApi(this.base, this.user, this.pass);
+  final String? cacheKey;
+  AccountInfo? _accountInfo;
+  XtreamApi(this.base, this.user, this.pass, {this.cacheKey});
+
+  String get _streamExt => streamFormatNotifier.value;
+
+  @override
+  String? get detectedEpgUrl => null;
+
+  @override
+  AccountInfo? get accountInfo => _accountInfo;
+
+  static Future<File> _cacheFile(String key, String action) async {
+    final dir = await getApplicationSupportDirectory();
+    return File('${dir.path}${Platform.pathSeparator}cat_${key}_$action.json');
+  }
+
+  static Future<void> clearCacheFor(String key) async {
+    for (final a in _cacheActions) {
+      try {
+        final f = await _cacheFile(key, a);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<void> clearCache() async {
+    final k = cacheKey;
+    if (k != null) await clearCacheFor(k);
+  }
+
+  Future<dynamic> _getCached(
+    String action, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final k = cacheKey;
+    if (k != null) {
+      try {
+        final f = await _cacheFile(k, action);
+        if (await f.exists()) {
+          final raw = await f.readAsString();
+          final decoded = raw.length > 1000000
+              ? await Isolate.run(() => jsonDecode(raw))
+              : jsonDecode(raw);
+          if (decoded is Map &&
+              decoded['b'] == base.hashCode &&
+              decoded['t'] is int) {
+            final age = DateTime.now().difference(
+              DateTime.fromMillisecondsSinceEpoch(decoded['t'] as int),
+            );
+            if (age <= cacheTtl) return decoded['d'];
+          }
+        }
+      } catch (_) {}
+    }
+
+    final data = await _get({'action': action}, timeout: timeout);
+    if (k != null && data is List) {
+      try {
+        final f = await _cacheFile(k, action);
+        final payload = {
+          't': DateTime.now().millisecondsSinceEpoch,
+          'b': base.hashCode,
+          'd': data,
+        };
+        final encoded = data.length > 2000
+            ? await Isolate.run(() => jsonEncode(payload))
+            : jsonEncode(payload);
+        await f.writeAsString(encoded);
+      } catch (_) {}
+    }
+    return data;
+  }
 
   @override
   String? restoreUrl(String path) {
@@ -47,12 +130,22 @@ class XtreamApi implements IptvSource {
   Future<bool> login() async {
     final data = await _get({});
     final info = data['user_info'];
-    return info != null && '${info['auth']}' == '1';
+    if (info is! Map || '${info['auth']}' != '1') return false;
+    final expSec = int.tryParse('${info['exp_date']}');
+    _accountInfo = AccountInfo(
+      status: _str(info['status']),
+      expDate: expSec == null || expSec <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(expSec * 1000, isUtc: true),
+      activeCons: int.tryParse('${info['active_cons']}'),
+      maxConnections: int.tryParse('${info['max_connections']}'),
+    );
+    return true;
   }
 
   @override
   Future<List<Category>> liveCategories() async {
-    final data = await _get({'action': 'get_live_categories'}) as List;
+    final data = await _getCached('get_live_categories') as List;
     return data
         .map((e) => Category('${e['category_id']}', '${e['category_name']}'))
         .toList();
@@ -60,17 +153,18 @@ class XtreamApi implements IptvSource {
 
   @override
   Future<List<Channel>> liveStreams() async {
-    final data = await _get(
-      {'action': 'get_live_streams'},
+    final data = await _getCached(
+      'get_live_streams',
       timeout: const Duration(seconds: 90),
     ) as List;
+    final ext = _streamExt;
     return data.map((e) {
       final id = '${e['stream_id']}';
       return Channel(
         id,
         '${e['name']}',
         '${e['category_id']}',
-        '$base/live/$user/$pass/$id.$streamExt',
+        '$base/live/$user/$pass/$id.$ext',
         epgId: e['epg_channel_id']?.toString(),
         logo: _str(e['stream_icon']),
       );
@@ -90,7 +184,7 @@ class XtreamApi implements IptvSource {
 
   @override
   Future<List<Category>> vodCategories() async {
-    final data = await _get({'action': 'get_vod_categories'});
+    final data = await _getCached('get_vod_categories');
     if (data is! List) return [];
     return data
         .map((e) => Category('${e['category_id']}', '${e['category_name']}'))
@@ -99,8 +193,8 @@ class XtreamApi implements IptvSource {
 
   @override
   Future<List<Movie>> movies() async {
-    final data = await _get(
-      {'action': 'get_vod_streams'},
+    final data = await _getCached(
+      'get_vod_streams',
       timeout: const Duration(seconds: 90),
     );
     if (data is! List) return [];
@@ -136,7 +230,7 @@ class XtreamApi implements IptvSource {
 
   @override
   Future<List<Category>> seriesCategories() async {
-    final data = await _get({'action': 'get_series_categories'});
+    final data = await _getCached('get_series_categories');
     if (data is! List) return [];
     return data
         .map((e) => Category('${e['category_id']}', '${e['category_name']}'))
@@ -145,8 +239,10 @@ class XtreamApi implements IptvSource {
 
   @override
   Future<List<Series>> seriesList() async {
-    final data = await _get({'action': 'get_series'},
-        timeout: const Duration(seconds: 90));
+    final data = await _getCached(
+      'get_series',
+      timeout: const Duration(seconds: 90),
+    );
     if (data is! List) return [];
     return data
         .map((e) => Series(

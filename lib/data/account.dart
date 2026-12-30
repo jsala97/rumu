@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'epg.dart';
 import 'iptv_source.dart';
 import 'm3u_source.dart';
 import 'xtream_api.dart';
@@ -84,7 +85,7 @@ class Account {
 
   IptvSource createSource(String server) {
     return switch (type) {
-      AccountType.xtream => XtreamApi(server, user, pass),
+      AccountType.xtream => XtreamApi(server, user, pass, cacheKey: id),
       AccountType.m3u => M3uSource(server),
     };
   }
@@ -131,7 +132,23 @@ class AccountStore {
     }
     for (final id in oldIds.where((id) => !newIds.contains(id))) {
       await _secure.delete(key: 'acc_$id');
+      await _cleanupAccountData(prefs, id);
     }
     await prefs.setStringList(_idsKey, newIds);
+  }
+
+  static Future<void> _cleanupAccountData(
+    SharedPreferences prefs,
+    String id,
+  ) async {
+    await prefs.remove('fav_$id');
+    await prefs.remove('recent_$id');
+    await prefs.remove('progress_$id');
+    for (final scope in const ['live', 'movies', 'series']) {
+      await prefs.remove('cat_hidden_${scope}_$id');
+      await prefs.remove('cat_order_${scope}_$id');
+    }
+    await EpgService.deleteCache(id);
+    await XtreamApi.clearCacheFor(id);
   }
 }

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'account.dart';
+import '../data/account.dart';
 import 'server_picker_page.dart';
 import 'speed_test_page.dart';
 import 'account_home_page.dart';
 import 'settings_page.dart';
-import 'progress_store.dart';
+import '../data/progress_store.dart';
 import 'about_page.dart';
 
 String _normalize(String s) {
@@ -117,7 +117,8 @@ class _AccountsPageState extends State<AccountsPage> {
     final epg = TextEditingController(text: existing?.epgUrl ?? '');
     var type = existing?.type ?? AccountType.xtream;
 
-    final ok = await showDialog<bool>(
+    try {
+      final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
@@ -218,18 +219,25 @@ class _AccountsPageState extends State<AccountsPage> {
 
     final isM3u = type == AccountType.m3u;
     final epgText = epg.text.trim();
-    return Account(
-      id: existing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      name: name.text.trim().isNotEmpty
-          ? name.text.trim()
-          : (isM3u ? 'Lista M3U' : list.first),
-      type: type,
-      servers: list,
-      user: isM3u ? '' : user.text.trim(),
-      pass: isM3u ? '' : pass.text.trim(),
-      lastServer: existing?.lastServer,
-      epgUrl: epgText.isEmpty ? null : epgText,
-    );
+      return Account(
+        id: existing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+        name: name.text.trim().isNotEmpty
+            ? name.text.trim()
+            : (isM3u ? 'Lista M3U' : list.first),
+        type: type,
+        servers: list,
+        user: isM3u ? '' : user.text.trim(),
+        pass: isM3u ? '' : pass.text.trim(),
+        lastServer: existing?.lastServer,
+        epgUrl: epgText.isEmpty ? null : epgText,
+      );
+    } finally {
+      name.dispose();
+      servers.dispose();
+      user.dispose();
+      pass.dispose();
+      epg.dispose();
+    }
   }
 
   Future<void> _addAccount() async {

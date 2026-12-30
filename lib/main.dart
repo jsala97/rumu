@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
-import 'accounts_page.dart';
-import 'settings.dart';
+import 'pages/accounts_page.dart';
+import 'data/settings.dart';
 import 'app_info.dart';
 
 Future<void> main() async {

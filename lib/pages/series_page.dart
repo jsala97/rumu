@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'category_prefs.dart';
-import 'favorites_store.dart';
-import 'iptv_source.dart';
+import '../data/category_prefs.dart';
+import '../data/favorites_store.dart';
+import '../data/iptv_source.dart';
 import 'player_page.dart';
-import 'tmdb.dart';
+import '../data/tmdb.dart';
 
 class SeriesPage extends StatefulWidget {
   final IptvSource source;
@@ -17,13 +18,34 @@ class SeriesPage extends StatefulWidget {
 class _SeriesPageState extends State<SeriesPage> {
   static const _favCat = '__fav__';
 
-  late final Future<void> _load = _fetch();
+  late Future<void> _load = _fetch();
   List<Category> _cats = [];
   List<Series> _items = [];
   Set<String> _favs = {};
   CategoryPrefs _catPrefs = CategoryPrefs({}, []);
   String? _cat;
   String _q = '';
+  String _sort = 'recent';
+  Timer? _searchTimer;
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reloadCatalog() async {
+    await widget.source.clearCache();
+    if (!mounted) return;
+    setState(() => _load = _fetch());
+  }
+
+  void _onSearchChanged(String v) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _q = v);
+    });
+  }
 
   Future<void> _fetch() async {
     final r = await Future.wait([
@@ -105,6 +127,25 @@ class _SeriesPageState extends State<SeriesPage> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(s.plot!, maxLines: 4, overflow: TextOverflow.ellipsis),
           ),
+        for (final n in seasons) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: Text(
+              'Temporada $n',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          for (final e in eps.where((e) => e.season == n))
+            ListTile(
+              dense: true,
+              leading: Text('${e.number}'),
+              title: Text(e.title),
+              onTap: () {
+                Navigator.pop(ctx);
+                _play(s, eps, eps.indexOf(e));
+              },
+            ),
+        ],
       ],
     );
   }
@@ -263,6 +304,14 @@ class _SeriesPageState extends State<SeriesPage> {
       return inCat && s.name.toLowerCase().contains(q);
     }).toList();
 
+    if (_sort == 'rating') {
+      visible.sort((a, b) => (double.tryParse(b.rating ?? '') ?? -1)
+          .compareTo(double.tryParse(a.rating ?? '') ?? -1));
+    } else if (_sort == 'name') {
+      visible
+          .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    }
+
     return Row(
       children: [
         _sidebar(),
@@ -272,13 +321,40 @@ class _SeriesPageState extends State<SeriesPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.all(8),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Buscar serie',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (v) => setState(() => _q = v),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Buscar serie',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: _onSearchChanged,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    DropdownButton<String>(
+                      value: _sort,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'recent',
+                          child: Text('Recientes'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'rating',
+                          child: Text('Mejor valoradas'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'name',
+                          child: Text('Nombre A-Z'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _sort = v);
+                      },
+                    ),
+                  ],
                 ),
               ),
               Expanded(child: _grid(visible)),
@@ -296,6 +372,11 @@ class _SeriesPageState extends State<SeriesPage> {
         title: const Text('Series'),
         actions: [
           IconButton(
+            tooltip: 'Recargar series',
+            icon: const Icon(Icons.sync),
+            onPressed: _reloadCatalog,
+          ),
+          IconButton(
             tooltip: 'Gestionar categorías',
             icon: const Icon(Icons.tune),
             onPressed: _manageCats,
@@ -309,7 +390,7 @@ class _SeriesPageState extends State<SeriesPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return Center(child: Text('Error: ${snap.error}'));
+            return Center(child: Text('Error: ${safeError(snap.error!)}'));
           }
           if (_items.isEmpty) {
             return const Center(child: Text('Esta cuenta no tiene series.'));

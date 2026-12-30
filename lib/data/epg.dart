@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -114,6 +115,30 @@ DateTime? _parseTime(String? s) {
   return dt;
 }
 
+/// Si el stream empieza por la cabecera gzip (0x1f 0x8b), lo descomprime al vuelo.
+Stream<List<int>> _maybeGunzip(Stream<List<int>> input) async* {
+  final iter = StreamIterator<List<int>>(input);
+  final head = <int>[];
+  try {
+    while (head.length < 2 && await iter.moveNext()) {
+      head.addAll(iter.current);
+    }
+    if (head.isEmpty) return;
+
+    Stream<List<int>> combined() async* {
+      yield head;
+      while (await iter.moveNext()) {
+        yield iter.current;
+      }
+    }
+
+    final isGzip = head.length >= 2 && head[0] == 0x1f && head[1] == 0x8b;
+    yield* isGzip ? combined().transform(gzip.decoder) : combined();
+  } finally {
+    await iter.cancel();
+  }
+}
+
 /// Se ejecuta en otro hilo: descarga la guía y la lee por partes.
 Future<Map<String, dynamic>> _downloadAndParse(
   String url,
@@ -132,7 +157,7 @@ Future<Map<String, dynamic>> _downloadAndParse(
         .timeout(const Duration(seconds: 60));
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
 
-    final nodes = res.stream
+    final nodes = _maybeGunzip(res.stream)
         .transform(const Utf8Decoder(allowMalformed: true))
         .toXmlEvents()
         .normalizeEvents()
@@ -189,6 +214,13 @@ class EpgService {
   static Future<File> _file(String accountId) async {
     final dir = await getApplicationSupportDirectory();
     return File('${dir.path}${Platform.pathSeparator}epg2_$accountId.json');
+  }
+
+  static Future<void> deleteCache(String accountId) async {
+    try {
+      final f = await _file(accountId);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
   }
 
   static Epg _decode(Map data, Map names) {

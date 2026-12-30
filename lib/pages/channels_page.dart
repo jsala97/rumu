@@ -1,22 +1,18 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'epg.dart';
-import 'favorites_store.dart';
-import 'iptv_source.dart';
+import '../data/epg.dart';
+import '../data/favorites_store.dart';
+import '../data/iptv_source.dart';
 import 'player_page.dart';
-import 'recents_store.dart';
-import 'settings.dart';
-import 'category_prefs.dart';
+import '../data/recents_store.dart';
+import '../data/settings.dart';
+import '../data/category_prefs.dart';
 import 'guide_page.dart';
 
 String _hhmm(DateTime d) {
   final l = d.toLocal();
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
-
-/// Quita las direcciones del texto del error, porque llevan tu usuario y contraseña.
-String _safeError(Object e) =>
-    '$e'.replaceAll(RegExp(r'https?://\S+'), '[url]');
-
 
 class ChannelsPage extends StatefulWidget {
   final IptvSource source;
@@ -47,15 +43,45 @@ class _ChannelsPageState extends State<ChannelsPage> {
   List<String> _recents = [];
   String? _selectedCat;
   String _search = '';
+  Timer? _searchTimer;
 
   Epg? _epg;
   bool _epgLoading = false;
   String? _epgError;
 
+  String? get _effectiveEpgUrl {
+    final u = widget.epgUrl;
+    if (u != null && u.isNotEmpty) return u;
+    final d = widget.source.detectedEpgUrl;
+    return (d != null && d.isNotEmpty) ? d : null;
+  }
+
   @override
   void initState() {
     super.initState();
     _load = _fetch();
+  }
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reloadCatalog() async {
+    await widget.source.clearCache();
+    if (!mounted) return;
+    setState(() {
+      _guideChannels = null;
+      _load = _fetch();
+    });
+  }
+
+  void _onSearchChanged(String v) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _search = v);
+    });
   }
 
   Future<void> _fetch() async {
@@ -76,7 +102,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
 
   void _startEpg({bool force = false}) {
     _epgInfo = null;
-    final url = widget.epgUrl;
+    final url = _effectiveEpgUrl;
     if (url == null || url.isEmpty) {
       _epgInfo =
           'Guía: sin configurar. Edita la cuenta y pega la URL de la guía.';
@@ -104,7 +130,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
         if (!mounted) return;
         setState(() => _epg = epg);
       } catch (e) {
-        if (mounted) setState(() => _epgError = _safeError(e));
+        if (mounted) setState(() => _epgError = safeError(e));
       } finally {
         if (mounted) setState(() => _epgLoading = false);
       }
@@ -243,11 +269,16 @@ class _ChannelsPageState extends State<ChannelsPage> {
         title: const Text('Canales en directo'),
         actions: [
           IconButton(
+            tooltip: 'Recargar canales',
+            icon: const Icon(Icons.sync),
+            onPressed: _reloadCatalog,
+          ),
+          IconButton(
             tooltip: 'Gestionar categorías',
             icon: const Icon(Icons.tune),
             onPressed: _manageCats,
           ),
-          if (widget.epgUrl != null) ...[
+          if (_effectiveEpgUrl != null) ...[
             IconButton(
               tooltip: 'Guía',
               icon: const Icon(Icons.calendar_view_day),
@@ -284,7 +315,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return Center(child: Text('Error: ${snap.error}'));
+            return Center(child: Text('Error: ${safeError(snap.error!)}'));
           }
 
           final visible = _channels.where((c) {
@@ -344,7 +375,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
                           hintText: 'Buscar canal',
                           border: OutlineInputBorder(),
                         ),
-                        onChanged: (v) => setState(() => _search = v),
+                        onChanged: _onSearchChanged,
                       ),
                     ),
                     if (_epgStatus() != null)
