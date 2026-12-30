@@ -36,31 +36,40 @@ const testServers = [
   ),
 ];
 
-/// Busca el primer servidor que responde y devuelve también su latencia.
-Future<(TestServer, int)> findServer() async {
-  Object? lastError;
-  for (final s in testServers) {
-    try {
-      return (s, await measurePing(s));
-    } catch (e) {
-      lastError = e;
+/// Token simple para cancelar un test en curso (por ejemplo al salir de la pantalla).
+class CancelToken {
+  bool cancelled = false;
+  final List<http.Client> _clients = [];
+
+  void track(http.Client c) => _clients.add(c);
+
+  void cancel() {
+    cancelled = true;
+    for (final c in _clients) {
+      try {
+        c.close();
+      } catch (_) {}
     }
+    _clients.clear();
   }
-  throw lastError ?? Exception('Ningún servidor de pruebas responde');
 }
 
-/// Latencia en ms (la mejor de varias), restando el tiempo de proceso del
-/// servidor si lo indica. La primera petición se descarta.
-Future<int> measurePing(TestServer s) async {
+/// Latencia en ms (mediana de varias medidas), descartando la primera (handshake TLS).
+Future<int> measurePing(TestServer s, {CancelToken? cancel}) async {
   final client = http.Client();
+  cancel?.track(client);
   try {
     final times = <double>[];
     for (var i = 0; i < 6; i++) {
+      if (cancel?.cancelled ?? false) throw Exception('Cancelado');
       final sw = Stopwatch()..start();
       final res = await client
           .get(
             Uri.parse(s.pingUrl),
-            headers: s.rangePing ? {'Range': 'bytes=0-0'} : null,
+            headers: {
+              if (s.rangePing) 'Range': 'bytes=0-0',
+              'Cache-Control': 'no-cache',
+            },
           )
           .timeout(const Duration(seconds: 5));
       sw.stop();
@@ -74,96 +83,167 @@ Future<int> measurePing(TestServer s) async {
       if (i > 0) times.add(ms < 0 ? 0 : ms);
     }
     times.sort();
-    return times.first.round();
+    // Mediana para evitar picos aislados.
+    return times[times.length ~/ 2].round();
   } finally {
     client.close();
   }
 }
 
-/// Descarga en Mbps con varias conexiones a la vez.
+/// Descarga en Mbps con varias conexiones y reporte de progreso en vivo.
 Future<double> measureDownloadMbps(
   TestServer s, {
   int connections = 4,
-  Duration duration = const Duration(seconds: 8),
+  Duration duration = const Duration(seconds: 7),
+  void Function(double mbps, double progress)? onProgress,
+  CancelToken? cancel,
 }) async {
   var bytes = 0;
   var running = true;
+  Object? firstError;
   final clients = <http.Client>[];
 
   Future<void> worker() async {
     final client = http.Client();
     clients.add(client);
-    while (running) {
-      final res = await client
-          .send(http.Request('GET', Uri.parse(s.downloadUrl)))
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      await for (final chunk in res.stream) {
-        if (!running) break;
-        bytes += chunk.length;
+    cancel?.track(client);
+    try {
+      while (running && !(cancel?.cancelled ?? false)) {
+        final req = http.Request('GET', Uri.parse(s.downloadUrl))
+          ..headers['Cache-Control'] = 'no-cache';
+        final res = await client.send(req).timeout(const Duration(seconds: 10));
+        if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+        await for (final chunk in res.stream) {
+          if (!running || (cancel?.cancelled ?? false)) break;
+          bytes += chunk.length;
+        }
+      }
+    } catch (e) {
+      if (running && !(cancel?.cancelled ?? false)) {
+        firstError ??= e;
       }
     }
   }
 
-  final workers = Future.wait(List.generate(connections, (_) => worker()));
+  final workerFutures = List.generate(connections, (_) => worker());
   final sw = Stopwatch()..start();
 
-  final measurement = () async {
-    // Calentamiento: ignoramos el arranque de las conexiones.
-    await Future.delayed(const Duration(milliseconds: 1500));
+  try {
+    // Calentamiento breve para que TCP arranque.
+    await Future.delayed(const Duration(milliseconds: 1200));
+    if (cancel?.cancelled ?? false) throw Exception('Cancelado');
+
     final b0 = bytes;
     final t0 = sw.elapsedMilliseconds;
-    await Future.delayed(duration);
-    final b1 = bytes;
-    final t1 = sw.elapsedMilliseconds;
-    return (b1 - b0) * 8 / 1000000 / ((t1 - t0) / 1000);
-  }();
+    final totalMs = duration.inMilliseconds;
 
-  try {
-    return await Future.any<double>([measurement, workers.then((_) => 0.0)]);
+    while (sw.elapsedMilliseconds - t0 < totalMs) {
+      if (cancel?.cancelled ?? false) throw Exception('Cancelado');
+      await Future.delayed(const Duration(milliseconds: 250));
+      final dt = sw.elapsedMilliseconds - t0;
+      if (dt > 0) {
+        final mbps = (bytes - b0) * 8 / 1000000 / (dt / 1000);
+        onProgress?.call(mbps, (dt / totalMs).clamp(0.0, 1.0));
+      }
+    }
+
+    final dt = sw.elapsedMilliseconds - t0;
+    final delta = bytes - b0;
+    if (delta <= 0 || dt <= 0) {
+      throw firstError ?? Exception('No se recibieron datos');
+    }
+    final finalMbps = delta * 8 / 1000000 / (dt / 1000);
+    onProgress?.call(finalMbps, 1.0);
+    return finalMbps;
   } finally {
     running = false;
     for (final c in clients) {
-      c.close();
+      try {
+        c.close();
+      } catch (_) {}
     }
+    // Esperar silenciosamente a que terminen los workers para no dejar errores sin capturar.
+    await Future.wait(workerFutures).catchError((_) => <void>[]);
   }
 }
 
-/// Subida en Mbps: una ronda corta de prueba y otra ajustada a ~3 segundos.
-Future<double> measureUploadMbps(TestServer s, {int connections = 4}) async {
+/// Subida en Mbps enviando bloques moderados en bucle durante ~5 segundos.
+Future<double> measureUploadMbps(
+  TestServer s, {
+  int connections = 2,
+  Duration duration = const Duration(seconds: 5),
+  void Function(double mbps, double progress)? onProgress,
+  CancelToken? cancel,
+}) async {
   final url = s.uploadUrl;
   if (url == null) throw Exception('Este servidor no admite subida');
-  final clients = List.generate(connections, (_) => http.Client());
 
-  Future<double> round(int mbEach) async {
-    final data = Uint8List(mbEach * 1024 * 1024);
-    final sw = Stopwatch()..start();
-    final responses = await Future.wait(
-      clients.map(
-        (c) => c
-            .post(Uri.parse(url), body: data)
-            .timeout(const Duration(seconds: 40)),
-      ),
-    );
-    sw.stop();
-    for (final r in responses) {
-      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+  final payload = Uint8List(2 * 1024 * 1024); // 2 MB por bloque
+  var sentBytes = 0;
+  var running = true;
+  Object? firstError;
+  final clients = <http.Client>[];
+
+  Future<void> worker() async {
+    final client = http.Client();
+    clients.add(client);
+    cancel?.track(client);
+    try {
+      while (running && !(cancel?.cancelled ?? false)) {
+        final res = await client
+            .post(
+              Uri.parse(url),
+              headers: {'Content-Type': 'application/octet-stream'},
+              body: payload,
+            )
+            .timeout(const Duration(seconds: 15));
+        if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+        if (running && !(cancel?.cancelled ?? false)) {
+          sentBytes += payload.length;
+        }
+      }
+    } catch (e) {
+      if (running && !(cancel?.cancelled ?? false)) {
+        firstError ??= e;
+      }
     }
-    return data.length *
-        8 *
-        connections /
-        1000000 /
-        (sw.elapsedMilliseconds / 1000);
   }
 
+  final workerFutures = List.generate(connections, (_) => worker());
+  final sw = Stopwatch()..start();
+  final totalMs = duration.inMilliseconds;
+
   try {
-    final probe = await round(5);
-    final mbEach = (probe * 3 / 8 / connections).clamp(5, 25).round();
-    final main = await round(mbEach);
-    return main > probe ? main : probe;
-  } finally {
-    for (final c in clients) {
-      c.close();
+    while (sw.elapsedMilliseconds < totalMs) {
+      if (cancel?.cancelled ?? false) throw Exception('Cancelado');
+      await Future.delayed(const Duration(milliseconds: 300));
+      final dt = sw.elapsedMilliseconds;
+      if (dt > 0 && sentBytes > 0) {
+        final mbps = sentBytes * 8 / 1000000 / (dt / 1000);
+        onProgress?.call(mbps, (dt / totalMs).clamp(0.0, 1.0));
+      }
     }
+    // Si aún no se completó ni un bloque en 5 s (subida muy lenta), esperar un poco más.
+    if (sentBytes == 0 && firstError == null) {
+      for (var i = 0; i < 10 && sentBytes == 0 && firstError == null; i++) {
+        if (cancel?.cancelled ?? false) throw Exception('Cancelado');
+        await Future.delayed(const Duration(milliseconds: 500));
+      }
+    }
+    final dt = sw.elapsedMilliseconds;
+    if (sentBytes <= 0 || dt <= 0) {
+      throw firstError ?? Exception('No se pudo medir la subida');
+    }
+    final finalMbps = sentBytes * 8 / 1000000 / (dt / 1000);
+    onProgress?.call(finalMbps, 1.0);
+    return finalMbps;
+  } finally {
+    running = false;
+    for (final c in clients) {
+      try {
+        c.close();
+      } catch (_) {}
+    }
+    await Future.wait(workerFutures).catchError((_) => <void>[]);
   }
 }

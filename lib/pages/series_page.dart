@@ -233,37 +233,67 @@ class _SeriesPageState extends State<SeriesPage> {
     );
   }
 
-  // Un cartel con su estrella de favorita y su título.
+  // Un cartel con su estrella de favorita, valoración y título.
   Widget _tile(Series s) {
     final fav = _favs.contains('s${s.id}');
+    final ratingVal = double.tryParse(s.rating ?? '');
     return InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: () => _open(s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _cover(s.cover),
-                  Positioned(
-                    top: 2,
-                    right: 2,
-                    child: IconButton(
-                      iconSize: 20,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
+              borderRadius: BorderRadius.circular(12),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _cover(s.cover),
+                    if (ratingVal != null && ratingVal > 0)
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '★ ${ratingVal.toStringAsFixed(1)}',
+                            style: const TextStyle(
+                              color: Colors.amber,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       ),
-                      icon: Icon(
-                        fav ? Icons.star : Icons.star_border,
-                        color: Colors.amber,
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: IconButton(
+                        iconSize: 18,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                        ),
+                        icon: Icon(
+                          fav ? Icons.star : Icons.star_border,
+                          color: Colors.amber,
+                        ),
+                        onPressed: () => _toggleFav(s),
                       ),
-                      onPressed: () => _toggleFav(s),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -272,7 +302,10 @@ class _SeriesPageState extends State<SeriesPage> {
             s.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),

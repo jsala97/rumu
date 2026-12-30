@@ -235,9 +235,23 @@ class _ChannelsPageState extends State<ChannelsPage> {
     final now = epg.nowOn(ch);
     if (now == null) return null;
     final next = epg.nextOn(ch);
+    final total = now.end.difference(now.start).inSeconds;
+    final elapsed = DateTime.now().toUtc().difference(now.start).inSeconds;
+    final frac = total > 0 ? (elapsed / total).clamp(0.0, 1.0) : 0.0;
     final text = '${_hhmm(now.start)} ${now.title}'
         '${next != null ? '  ·  Luego ${_hhmm(next.start)} ${next.title}' : ''}';
-    return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(value: frac, minHeight: 2.5),
+        ),
+      ],
+    );
   }
 
   Widget _logo(Channel ch) {

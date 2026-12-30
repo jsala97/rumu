@@ -337,36 +337,71 @@ class _MoviesPageState extends State<MoviesPage> {
                         itemCount: visible.length,
                         itemBuilder: (context, i) {
                           final m = visible[i];
+                          final ratingVal = double.tryParse(m.rating ?? '');
                           return InkWell(
+                            borderRadius: BorderRadius.circular(12),
                             onTap: () => _open(m),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Expanded(
                                   child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        _poster(m.icon),
-                                        Positioned(
-                                          top: 2,
-                                          right: 2,
-                                          child: IconButton(
-                                            iconSize: 20,
-                                            style: IconButton.styleFrom(
-                                              backgroundColor: Colors.black54,
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                      ),
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          _poster(m.icon),
+                                          if (ratingVal != null && ratingVal > 0)
+                                            Positioned(
+                                              top: 6,
+                                              left: 6,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.72),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  '★ ${ratingVal.toStringAsFixed(1)}',
+                                                  style: const TextStyle(
+                                                    color: Colors.amber,
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
-                                            icon: Icon(
-                                              _favs.contains('m${m.id}')
-                                                  ? Icons.star
-                                                  : Icons.star_border,
-                                              color: Colors.amber,
+                                          Positioned(
+                                            top: 2,
+                                            right: 2,
+                                            child: IconButton(
+                                              iconSize: 18,
+                                              style: IconButton.styleFrom(
+                                                backgroundColor: Colors.black54,
+                                              ),
+                                              icon: Icon(
+                                                _favs.contains('m${m.id}')
+                                                    ? Icons.star
+                                                    : Icons.star_border,
+                                                color: Colors.amber,
+                                              ),
+                                              onPressed: () => _toggleFav(m),
                                             ),
-                                            onPressed: () => _toggleFav(m),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -375,7 +410,10 @@ class _MoviesPageState extends State<MoviesPage> {
                                   m.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ],
                             ),
