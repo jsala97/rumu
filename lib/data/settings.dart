@@ -92,6 +92,22 @@ class AppSettings {
   static Future<void> setStreamFormat(String v) async =>
       (await _p).setString('stream_format', v);
 
+  static Future<bool> autoOpenLast() async =>
+      (await _p).getBool('auto_open_last') ?? false;
+  static Future<void> setAutoOpenLast(bool v) async =>
+      (await _p).setBool('auto_open_last', v);
+
+  static Future<String?> lastAccountId() async =>
+      (await _p).getString('last_account_id');
+  static Future<void> setLastAccountId(String? id) async {
+    final p = await _p;
+    if (id == null) {
+      await p.remove('last_account_id');
+    } else {
+      await p.setString('last_account_id', id);
+    }
+  }
+
   static const _secure = FlutterSecureStorage();
 
   static Future<String> tmdbKey() async =>

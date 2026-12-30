@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../data/backup.dart';
 import '../data/settings.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -14,6 +15,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _mode = 'dark';
   int _accent = 0xFF5B8DEF;
   bool _clean = true;
+  bool _autoOpen = false;
   String _streamFormat = 'm3u8';
   final _tmdbKey = TextEditingController();
 
@@ -35,6 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final m = await AppSettings.themeMode(); 
     final c = await AppSettings.accent();
     final cl = await AppSettings.cleanNames();
+    final ao = await AppSettings.autoOpenLast();
     final sf = await AppSettings.streamFormat();
 
     if (mounted) {
@@ -45,9 +48,45 @@ class _SettingsPageState extends State<SettingsPage> {
         _audio = a;
         _sub = s;
         _clean = cl;
+        _autoOpen = ao;
         _streamFormat = sf;
         _tmdbKey.text = k;
       });
+    }
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      final file = await BackupService.exportToDocuments();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Copia guardada en: ${file.path}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo exportar: $e')),
+      );
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    try {
+      final (file, count) = await BackupService.restoreLatest();
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Copia restaurada ($count ajustes) desde ${file.uri.pathSegments.last}',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
     }
   }
 
@@ -156,6 +195,16 @@ class _SettingsPageState extends State<SettingsPage> {
                     cleanNamesNotifier.value = v;
                   },
                 ),
+                SwitchListTile(
+                  title: const Text(
+                    'Abrir la última cuenta automáticamente al iniciar',
+                  ),
+                  value: _autoOpen,
+                  onChanged: (v) {
+                    setState(() => _autoOpen = v);
+                    AppSettings.setAutoOpenLast(v);
+                  },
+                ),
                 ListTile(
                   title: const Text('Formato de directo (Xtream)'),
                   subtitle: const Text(
@@ -196,6 +245,33 @@ class _SettingsPageState extends State<SettingsPage> {
                   textAlign: TextAlign.center,
                 ),
 
+                const SizedBox(height: 20),
+                const Divider(),
+                const SizedBox(height: 8),
+                ListTile(
+                  title: const Text('Copia de seguridad (sin contraseñas)'),
+                  subtitle: const Text(
+                    'Guarda o restaura favoritos, categorías y ajustes en tu carpeta Documentos.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _exportBackup,
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text('Exportar copia'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _restoreBackup,
+                      icon: const Icon(Icons.restore),
+                      label: const Text('Restaurar última copia'),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   'Se aplican al abrir una película o serie. Si el vídeo no tiene ese idioma o está mal etiquetado, se deja la pista por defecto. Lo que elijas a mano se recuerda para ese título.',

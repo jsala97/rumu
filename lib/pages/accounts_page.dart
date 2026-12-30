@@ -6,6 +6,7 @@ import 'speed_test_page.dart';
 import 'account_home_page.dart';
 import 'settings_page.dart';
 import '../data/progress_store.dart';
+import '../data/settings.dart';
 import 'about_page.dart';
 
 String _normalize(String s) {
@@ -27,6 +28,7 @@ class _AccountsPageState extends State<AccountsPage> {
   List<Account> _accounts = [];
   bool _loaded = false;
   bool _connecting = false;
+  bool _autoTried = false;
 
   @override
   void initState() {
@@ -44,6 +46,17 @@ class _AccountsPageState extends State<AccountsPage> {
       _accounts = list;
       _loaded = true;
     });
+    if (!_autoTried && list.isNotEmpty) {
+      _autoTried = true;
+      if (await AppSettings.autoOpenLast()) {
+        final lastId = await AppSettings.lastAccountId();
+        final target = list.where((a) => a.id == lastId).firstOrNull ??
+            (list.length == 1 ? list.first : null);
+        if (target != null && mounted) {
+          _connect(target);
+        }
+      }
+    }
   }
 
   void _snack(String msg, {String? actionLabel, VoidCallback? onAction}) {
@@ -74,6 +87,8 @@ class _AccountsPageState extends State<AccountsPage> {
         );
         return;
       }
+      if (!mounted) return;
+      await AppSettings.setLastAccountId(acc.id);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
