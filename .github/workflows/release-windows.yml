@@ -52,8 +52,20 @@ jobs:
           $tag = "${{ github.ref_name }}"
           Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "Rumu-$tag-windows-x64.zip"
 
+      - name: Build Windows installer (.exe)
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=$tag" "windows\installer.iss"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: Rumu-*-windows-x64.zip
+          files: |
+            Rumu-*-windows-x64.zip
+            dist/Rumu-*-setup.exe
           generate_release_notes: true
