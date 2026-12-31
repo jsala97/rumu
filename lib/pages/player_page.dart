@@ -944,7 +944,54 @@ class _PlayerPageState extends State<PlayerPage> {
     );
 
     if (isTouch) {
+      final mobileTopBar = <Widget>[
+        const SizedBox(width: 8),
+        Expanded(
+          child: ValueListenableBuilder<int>(
+            valueListenable: _index,
+            builder: (_, i, _) => Text(
+              _titleLine(widget.channels[i]),
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
+          ),
+        ),
+        if (!_isLive)
+          ValueListenableBuilder<double>(
+            valueListenable: _rate,
+            builder: (_, r, _) => MaterialCustomButton(
+              icon: Text(
+                '${r == 1.0 ? '1' : r}×',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: _cycleRate,
+            ),
+          ),
+        MaterialCustomButton(
+          icon: const Icon(Icons.aspect_ratio, color: Colors.white),
+          onPressed: _cycleFit,
+        ),
+        if (widget.channels.length > 1)
+          MaterialCustomButton(
+            icon: const Icon(Icons.queue_play_next, color: Colors.white),
+            onPressed: () => _panelOpen.value = !_panelOpen.value,
+          ),
+        MaterialCustomButton(
+          icon: const Icon(Icons.subtitles, color: Colors.white),
+          onPressed: _showTracks,
+        ),
+        MaterialCustomButton(
+          icon: const Icon(Icons.list_alt, color: Colors.white),
+          onPressed: _showGuide,
+        ),
+      ];
+
       final mobileTheme = MaterialVideoControlsThemeData(
+        topButtonBar: mobileTopBar,
         bottomButtonBar: [
           if (widget.channels.length > 1)
             MaterialCustomButton(

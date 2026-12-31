@@ -164,11 +164,13 @@ class _AccountsPageState extends State<AccountsPage> {
                     ),
                     const SizedBox(height: 8),
                   ],
+                  const SizedBox(height: 6),
                   TextField(
                     controller: name,
                     decoration:
                         const InputDecoration(labelText: 'Nombre (ej: Casa)'),
                   ),
+                  const SizedBox(height: 14),
                   if (type == AccountType.xtream) ...[
                     TextField(
                       controller: servers,
@@ -178,10 +180,12 @@ class _AccountsPageState extends State<AccountsPage> {
                         hintText: 'servidor1.com:8080\nservidor2.com:8080',
                       ),
                     ),
+                    const SizedBox(height: 14),
                     TextField(
                       controller: user,
                       decoration: const InputDecoration(labelText: 'Usuario'),
                     ),
+                    const SizedBox(height: 14),
                     TextField(
                       controller: pass,
                       obscureText: !showPass,
@@ -210,6 +214,7 @@ class _AccountsPageState extends State<AccountsPage> {
                         labelText: 'URL de la lista M3U',
                       ),
                     ),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: epg,
                     decoration: const InputDecoration(
