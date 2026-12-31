@@ -171,15 +171,25 @@ class XtreamApi implements IptvSource {
     }).toList();
   }
 
-  Future<String?> sampleStreamId() async {
-    final cats = await _get({'action': 'get_live_categories'}) as List;
-    if (cats.isEmpty) return null;
-    final streams = await _get({
-      'action': 'get_live_streams',
-      'category_id': '${cats.first['category_id']}',
-    }) as List;
-    if (streams.isEmpty) return null;
-    return '${streams.first['stream_id']}';
+  Future<List<String>> sampleStreamIds({int limit = 3}) async {
+    final cats = await _get({'action': 'get_live_categories'});
+    if (cats is! List || cats.isEmpty) return const [];
+    final out = <String>[];
+    for (final cat in cats.take(3)) {
+      final streams = await _get({
+        'action': 'get_live_streams',
+        'category_id': '${cat['category_id']}',
+      });
+      if (streams is! List) continue;
+      for (final s in streams) {
+        final id = _str(s['stream_id']);
+        if (id != null && !out.contains(id)) {
+          out.add(id);
+          if (out.length >= limit) return out;
+        }
+      }
+    }
+    return out;
   }
 
   @override

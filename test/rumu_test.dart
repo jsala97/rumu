@@ -4,6 +4,7 @@ import 'package:rumu/data/epg.dart';
 import 'package:rumu/data/iptv_source.dart';
 import 'package:rumu/data/m3u_source.dart';
 import 'package:rumu/data/progress_store.dart';
+import 'package:rumu/data/server_test.dart';
 import 'package:rumu/data/settings.dart';
 import 'package:rumu/data/tmdb.dart';
 
@@ -127,6 +128,32 @@ http://stream.example/ch2.ts
       expect(parsed.channels[0].categoryId, 'General');
       expect(parsed.channels[1].name, 'Sin Coma');
       expect(parsed.channels[1].categoryId, 'Sin grupo');
+    });
+  });
+
+  group('ServerResult scoring', () {
+    test('ranks fast stable stream above slow unstable stream', () {
+      final fast = ServerResult(
+        server: 'http://fast',
+        ok: true,
+        latencyMs: 80,
+        ttfbMs: 350,
+        mbps: 10.0,
+        stable: true,
+      );
+      final slow = ServerResult(
+        server: 'http://slow',
+        ok: true,
+        latencyMs: 450,
+        ttfbMs: 2800,
+        mbps: 12.0,
+        stable: false,
+      );
+      final failed = ServerResult(server: 'http://dead', ok: false, error: 'err');
+      expect(fast.score, greaterThan(slow.score));
+      expect(slow.score, greaterThan(failed.score));
+      expect(fast.qualityLabel, 'Excelente');
+      expect(failed.qualityLabel, 'Error');
     });
   });
 }
