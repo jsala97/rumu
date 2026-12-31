@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -291,11 +292,15 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _tune() async {
     final p = player.platform as dynamic;
+    final mobile = Platform.isAndroid || Platform.isIOS;
     try {
       await p.setProperty('network-timeout', '10');
       await p.setProperty('cache', 'yes');
-      await p.setProperty('demuxer-readahead-secs', '20');
-      await p.setProperty('demuxer-max-bytes', '64MiB');
+      await p.setProperty('demuxer-readahead-secs', mobile ? '12' : '20');
+      await p.setProperty('demuxer-max-bytes', mobile ? '24MiB' : '64MiB');
+      if (mobile) {
+        await p.setProperty('hwdec', 'auto-safe');
+      }
       await p.setProperty(
         'stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5',
@@ -552,6 +557,10 @@ class _PlayerPageState extends State<PlayerPage> {
   Map<ShortcutActivator, VoidCallback> get _shortcuts => {
         const SingleActivator(LogicalKeyboardKey.space): () =>
             player.playOrPause(),
+        const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
+            player.playOrPause(),
+        const SingleActivator(LogicalKeyboardKey.select): () =>
+            player.playOrPause(),
         const SingleActivator(LogicalKeyboardKey.keyM): _toggleMute,
         const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
             _stepVolume(5),
@@ -565,12 +574,20 @@ class _PlayerPageState extends State<PlayerPage> {
             _changeChannel(-1),
         const SingleActivator(LogicalKeyboardKey.pageDown): () =>
             _changeChannel(1),
+        const SingleActivator(LogicalKeyboardKey.channelUp): () =>
+            _changeChannel(-1),
+        const SingleActivator(LogicalKeyboardKey.channelDown): () =>
+            _changeChannel(1),
         const SingleActivator(LogicalKeyboardKey.keyR): _reloadStream,
         const SingleActivator(LogicalKeyboardKey.keyI): _showGuide,
+        const SingleActivator(LogicalKeyboardKey.info): _showGuide,
         const SingleActivator(LogicalKeyboardKey.keyS): _showTracks,
         const SingleActivator(LogicalKeyboardKey.keyA): _cycleFit,
         if (widget.channels.length > 1)
           const SingleActivator(LogicalKeyboardKey.keyC): () =>
+              _panelOpen.value = !_panelOpen.value,
+        if (widget.channels.length > 1)
+          const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
               _panelOpen.value = !_panelOpen.value,
         const SingleActivator(LogicalKeyboardKey.keyF): () =>
             _videoKey.currentState?.toggleFullscreen(),
@@ -690,7 +707,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
               SizedBox(
-                width: 320,
+                width: (MediaQuery.sizeOf(context).width * 0.82).clamp(240.0, 320.0),
                 child: Material(
                   color: Theme.of(context).colorScheme.surface,
                   elevation: 12,
@@ -855,7 +872,104 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = MaterialDesktopVideoControlsThemeData(
+    final isTouch = Platform.isAndroid || Platform.isIOS;
+
+    final videoWidget = ValueListenableBuilder<BoxFit>(
+      valueListenable: _fit,
+      builder: (_, fit, _) => Video(
+        key: _videoKey,
+        controller: controller,
+        fit: fit,
+        controls: (state) => Stack(
+          children: [
+            isTouch
+                ? MaterialVideoControls(state)
+                : MaterialDesktopVideoControls(state),
+            _osdOverlay(),
+            _reconnectingOverlay(),
+            _stalledOverlay(),
+            _nextEpisodeOverlay(),
+            _zappingPanel(),
+          ],
+        ),
+      ),
+    );
+
+    final scaffold = Scaffold(
+      appBar: AppBar(
+        title: ValueListenableBuilder<int>(
+          valueListenable: _index,
+          builder: (_, i, _) => _appBarTitle(widget.channels[i]),
+        ),
+        actions: isTouch
+            ? [
+                if (!_isLive)
+                  ValueListenableBuilder<double>(
+                    valueListenable: _rate,
+                    builder: (_, r, _) => TextButton(
+                      onPressed: _cycleRate,
+                      child: Text('${r == 1.0 ? '1' : r}×'),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Ajuste de imagen',
+                  icon: const Icon(Icons.aspect_ratio),
+                  onPressed: _cycleFit,
+                ),
+                if (widget.channels.length > 1)
+                  IconButton(
+                    tooltip: _isLive ? 'Canales' : 'Episodios',
+                    icon: const Icon(Icons.queue_play_next),
+                    onPressed: () => _panelOpen.value = !_panelOpen.value,
+                  ),
+                IconButton(
+                  tooltip: 'Audio y subtítulos',
+                  icon: const Icon(Icons.subtitles),
+                  onPressed: _showTracks,
+                ),
+                IconButton(
+                  tooltip: 'Guía',
+                  icon: const Icon(Icons.list_alt),
+                  onPressed: _showGuide,
+                ),
+              ]
+            : null,
+      ),
+      body: isTouch
+          ? CallbackShortcuts(
+              bindings: _shortcuts,
+              child: Focus(autofocus: true, child: videoWidget),
+            )
+          : videoWidget,
+    );
+
+    if (isTouch) {
+      final mobileTheme = MaterialVideoControlsThemeData(
+        bottomButtonBar: [
+          if (widget.channels.length > 1)
+            MaterialCustomButton(
+              icon: const Icon(Icons.skip_previous, color: Colors.white),
+              onPressed: () => _changeChannel(-1),
+            ),
+          const MaterialPlayOrPauseButton(),
+          if (widget.channels.length > 1)
+            MaterialCustomButton(
+              icon: const Icon(Icons.skip_next, color: Colors.white),
+              onPressed: () => _changeChannel(1),
+            ),
+          if (widget.accountId != null) const MaterialPositionIndicator(),
+          const Spacer(),
+          const MaterialFullscreenButton(),
+        ],
+      );
+      return MaterialVideoControlsTheme(
+        normal: mobileTheme,
+        fullscreen: mobileTheme,
+        child: scaffold,
+      );
+    }
+
+    final desktopTheme = MaterialDesktopVideoControlsThemeData(
       keyboardShortcuts: _shortcuts,
       bottomButtonBar: [
         if (widget.channels.length > 1)
@@ -919,34 +1033,9 @@ class _PlayerPageState extends State<PlayerPage> {
     );
 
     return MaterialDesktopVideoControlsTheme(
-      normal: theme,
-      fullscreen: theme,
-      child: Scaffold(
-        appBar: AppBar(
-          title: ValueListenableBuilder<int>(
-            valueListenable: _index,
-            builder: (_, i, _) => _appBarTitle(widget.channels[i]),
-          ),
-        ),
-        body: ValueListenableBuilder<BoxFit>(
-          valueListenable: _fit,
-          builder: (_, fit, _) => Video(
-            key: _videoKey,
-            controller: controller,
-            fit: fit,
-            controls: (state) => Stack(
-              children: [
-                MaterialDesktopVideoControls(state),
-                _osdOverlay(),
-                _reconnectingOverlay(),
-                _stalledOverlay(),
-                _nextEpisodeOverlay(),
-                _zappingPanel(),
-              ],
-            ),
-          ),
-        ),
-      ),
+      normal: desktopTheme,
+      fullscreen: desktopTheme,
+      child: scaffold,
     );
   }
 }

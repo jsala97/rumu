@@ -228,7 +228,12 @@ class _SeriesPageState extends State<SeriesPage> {
     );
   }  
 
-  Widget _sidebar() {
+  Widget _sidebar({bool closeDrawer = false}) {
+    void pick(String? cat) {
+      setState(() => _cat = cat);
+      if (closeDrawer) Navigator.of(context).pop();
+    }
+
     final favCount = _favs.where((k) => k.startsWith('s')).length;
     return SizedBox(
       width: 260,
@@ -237,19 +242,19 @@ class _SeriesPageState extends State<SeriesPage> {
           ListTile(
             title: const Text('Todas'),
             selected: _cat == null,
-            onTap: () => setState(() => _cat = null),
+            onTap: () => pick(null),
           ),
           ListTile(
             leading: const Icon(Icons.star),
             title: Text('Favoritas ($favCount)'),
             selected: _cat == _favCat,
-            onTap: () => setState(() => _cat = _favCat),
+            onTap: () => pick(_favCat),
           ),
           for (final c in _catPrefs.apply(_cats))
             ListTile(
               title: Text(c.name),
               selected: _cat == c.id,
-              onTap: () => setState(() => _cat = c.id),
+              onTap: () => pick(c.id),
             ),
         ],
       ),
@@ -349,7 +354,7 @@ class _SeriesPageState extends State<SeriesPage> {
     );
   }
 
-  Widget _content() {
+  Widget _content(bool compact) {
     final q = _q.toLowerCase();
     final visible = _items.where((s) {
       final inCat = _cat == null
@@ -368,73 +373,79 @@ class _SeriesPageState extends State<SeriesPage> {
           .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     }
 
+    final mainContent = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: 'Buscar serie (${visible.length})',
+                    suffixIcon: _searchCtrl.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Limpiar búsqueda',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              _searchTimer?.cancel();
+                              setState(() => _q = '');
+                            },
+                          ),
+                  ),
+                  onChanged: _onSearchChanged,
+                ),
+              ),
+              const SizedBox(width: 8),
+              DropdownButton<String>(
+                value: _sort,
+                items: const [
+                  DropdownMenuItem(
+                    value: 'recent',
+                    child: Text('Recientes'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'rating',
+                    child: Text('Mejor valoradas'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'name',
+                    child: Text('Nombre A-Z'),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _sort = v);
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: _grid(visible)),
+      ],
+    );
+
+    if (compact) return mainContent;
+
     return Row(
       children: [
         _sidebar(),
         const VerticalDivider(width: 1),
-        Expanded(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _searchCtrl,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search),
-                          hintText: 'Buscar serie (${visible.length})',
-                          suffixIcon: _searchCtrl.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Limpiar búsqueda',
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    _searchTimer?.cancel();
-                                    setState(() => _q = '');
-                                  },
-                                ),
-                        ),
-                        onChanged: _onSearchChanged,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    DropdownButton<String>(
-                      value: _sort,
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'recent',
-                          child: Text('Recientes'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'rating',
-                          child: Text('Mejor valoradas'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'name',
-                          child: Text('Nombre A-Z'),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _sort = v);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(child: _grid(visible)),
-            ],
-          ),
-        ),
+        Expanded(child: mainContent),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 700;
     return Scaffold(
+      drawer: compact
+          ? Drawer(child: SafeArea(child: _sidebar(closeDrawer: true)))
+          : null,
       appBar: AppBar(
         title: const Text('Series'),
         actions: [
@@ -462,7 +473,7 @@ class _SeriesPageState extends State<SeriesPage> {
           if (_items.isEmpty) {
             return const Center(child: Text('Esta cuenta no tiene series.'));
           }
-          return _content();
+          return _content(compact);
         },
       ),
     );

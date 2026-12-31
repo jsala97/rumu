@@ -108,7 +108,9 @@ class AppSettings {
     }
   }
 
-  static const _secure = FlutterSecureStorage();
+  static const _secure = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: true),
+  );
 
   static Future<String> tmdbKey() async =>
       (await _secure.read(key: 'tmdb_key')) ?? '';

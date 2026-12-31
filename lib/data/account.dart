@@ -94,7 +94,9 @@ class Account {
 class AccountStore {
   static const _idsKey = 'account_ids';
   static const _legacyKey = 'accounts';
-  static const _secure = FlutterSecureStorage();
+  static const _secure = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: true),
+  );
 
   static Future<List<Account>> load() async {
     final prefs = await SharedPreferences.getInstance();

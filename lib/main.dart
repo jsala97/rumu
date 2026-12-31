@@ -45,6 +45,8 @@ ThemeData _buildTheme(Color seed, Brightness b) {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
+    focusColor: scheme.primary.withValues(alpha: 0.24),
+    hoverColor: scheme.primary.withValues(alpha: 0.08),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       elevation: 0,

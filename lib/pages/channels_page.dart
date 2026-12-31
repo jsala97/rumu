@@ -278,9 +278,50 @@ class _ChannelsPageState extends State<ChannelsPage> {
     );
   }
 
+  Widget _categoryList({bool closeDrawer = false}) {
+    void pick(String? cat) {
+      setState(() => _selectedCat = cat);
+      if (closeDrawer) Navigator.of(context).pop();
+    }
+
+    return ListView(
+      children: [
+        ListTile(
+          title: const Text('Todos'),
+          selected: _selectedCat == null,
+          onTap: () => pick(null),
+        ),
+        ListTile(
+          leading: const Icon(Icons.history),
+          title: const Text('Recientes'),
+          selected: _selectedCat == _recentCat,
+          onTap: () => pick(_recentCat),
+        ),
+        ListTile(
+          leading: const Icon(Icons.star),
+          title: Text(
+            'Favoritos (${_channels.where((c) => _favs.contains(c.id)).length})',
+          ),
+          selected: _selectedCat == _favCat,
+          onTap: () => pick(_favCat),
+        ),
+        for (final cat in _catPrefs.apply(_categories))
+          ListTile(
+            title: Text(cat.name),
+            selected: _selectedCat == cat.id,
+            onTap: () => pick(cat.id),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 700;
     return Scaffold(
+      drawer: compact && _guideChannels == null
+          ? Drawer(child: SafeArea(child: _categoryList(closeDrawer: true)))
+          : null,
       appBar: AppBar(
         title: const Text('Canales en directo'),
         actions: [
@@ -345,116 +386,85 @@ class _ChannelsPageState extends State<ChannelsPage> {
             );
           }
 
+          final mainContent = Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchCtrl,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: 'Buscar canal',
+                          suffixIcon: _searchCtrl.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Limpiar búsqueda',
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    _searchTimer?.cancel();
+                                    setState(() => _search = '');
+                                  },
+                                ),
+                        ),
+                        onChanged: _onSearchChanged,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${visible.length}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ),
+              ),
+              if (_epgStatus() != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _epgStatus()!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: visible.length,
+                  itemBuilder: (context, i) {
+                    final ch = visible[i];
+                    final isFav = _favs.contains(ch.id);
+                    return ListTile(
+                      leading: _logo(ch),
+                      title: Text(displayName(ch.name)),
+                      subtitle: _epgSubtitle(ch),
+                      trailing: IconButton(
+                        icon: Icon(isFav ? Icons.star : Icons.star_border),
+                        onPressed: () => _toggleFav(ch),
+                      ),
+                      onTap: () => _play(ch, visible),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+
+          if (compact) return mainContent;
+
           return Row(
             children: [
-              SizedBox(
-                width: 260,
-                child: ListView(
-                  children: [
-                    ListTile(
-                      title: const Text('Todos'),
-                      selected: _selectedCat == null,
-                      onTap: () => setState(() => _selectedCat = null),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.history),
-                      title: const Text('Recientes'),
-                      selected: _selectedCat == _recentCat,
-                      onTap: () => setState(() => _selectedCat = _recentCat),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.star),
-                      title: Text(
-                        'Favoritos (${_channels.where((c) => _favs.contains(c.id)).length})',
-                      ),
-                      selected: _selectedCat == _favCat,
-                      onTap: () => setState(() => _selectedCat = _favCat),
-                    ),
-                    for (final cat in _catPrefs.apply(_categories))
-                      ListTile(
-                        title: Text(cat.name),
-                        selected: _selectedCat == cat.id,
-                        onTap: () => setState(() => _selectedCat = cat.id),
-                      ),
-                  ],
-                ),
-              ),
+              SizedBox(width: 260, child: _categoryList()),
               const VerticalDivider(width: 1),
-              Expanded(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _searchCtrl,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(Icons.search),
-                                hintText: 'Buscar canal',
-                                suffixIcon: _searchCtrl.text.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        tooltip: 'Limpiar búsqueda',
-                                        icon: const Icon(Icons.close, size: 18),
-                                        onPressed: () {
-                                          _searchCtrl.clear();
-                                          _searchTimer?.cancel();
-                                          setState(() => _search = '');
-                                        },
-                                      ),
-                              ),
-                              onChanged: _onSearchChanged,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '${visible.length}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                      ),
-                    ),
-                    if (_epgStatus() != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            _epgStatus()!,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (context, i) {
-                          final ch = visible[i];
-                          final isFav = _favs.contains(ch.id);
-                          return ListTile(
-                            leading: _logo(ch),
-                            title: Text(displayName(ch.name)),
-                            subtitle: _epgSubtitle(ch),
-                            trailing: IconButton(
-                              icon: Icon(isFav ? Icons.star : Icons.star_border),
-                              onPressed: () => _toggleFav(ch),
-                            ),
-                            onTap: () => _play(ch, visible),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: mainContent),
             ],
           );
         },

@@ -225,9 +225,44 @@ class _MoviesPageState extends State<MoviesPage> {
     );
   }
 
+  Widget _categoryList({bool closeDrawer = false}) {
+    void pick(String? cat) {
+      setState(() => _selectedCat = cat);
+      if (closeDrawer) Navigator.of(context).pop();
+    }
+
+    return ListView(
+      children: [
+        ListTile(
+          title: const Text('Todas'),
+          selected: _selectedCat == null,
+          onTap: () => pick(null),
+        ),
+        ListTile(
+          leading: const Icon(Icons.star),
+          title: Text(
+            'Favoritas (${_favs.where((k) => k.startsWith('m')).length})',
+          ),
+          selected: _selectedCat == _favCat,
+          onTap: () => pick(_favCat),
+        ),
+        for (final cat in _catPrefs.apply(_categories))
+          ListTile(
+            title: Text(cat.name),
+            selected: _selectedCat == cat.id,
+            onTap: () => pick(cat.id),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 700;
     return Scaffold(
+      drawer: compact
+          ? Drawer(child: SafeArea(child: _categoryList(closeDrawer: true)))
+          : null,
       appBar: AppBar(
         title: const Text('Películas'),
         actions: [
@@ -277,187 +312,162 @@ class _MoviesPageState extends State<MoviesPage> {
                 (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
           }
 
-          return Row(
+          final mainContent = Column(
             children: [
-              SizedBox(
-                width: 260,
-                child: ListView(
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
                   children: [
-                    ListTile(
-                      title: const Text('Todas'),
-                      selected: _selectedCat == null,
-                      onTap: () => setState(() => _selectedCat = null),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.star),
-                      title: Text(
-                        'Favoritas (${_favs.where((k) => k.startsWith('m')).length})',
+                    Expanded(
+                      child: TextField(
+                        controller: _searchCtrl,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: 'Buscar película (${visible.length})',
+                          suffixIcon: _searchCtrl.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Limpiar búsqueda',
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    _searchTimer?.cancel();
+                                    setState(() => _search = '');
+                                  },
+                                ),
+                        ),
+                        onChanged: _onSearchChanged,
                       ),
-                      selected: _selectedCat == _favCat,
-                      onTap: () => setState(() => _selectedCat = _favCat),
                     ),
-                    for (final cat in _catPrefs.apply(_categories))
-                      ListTile(
-                        title: Text(cat.name),
-                        selected: _selectedCat == cat.id,
-                        onTap: () => setState(() => _selectedCat = cat.id),
-                      ),
+                    const SizedBox(width: 8),
+                    DropdownButton<String>(
+                      value: _sort,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'recent',
+                          child: Text('Recientes'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'rating',
+                          child: Text('Mejor valoradas'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'name',
+                          child: Text('Nombre A-Z'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _sort = v);
+                      },
+                    ),
                   ],
                 ),
               ),
-              const VerticalDivider(width: 1),
               Expanded(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Row(
+                child: GridView.builder(
+                  padding: const EdgeInsets.all(12),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 170,
+                    childAspectRatio: 0.6,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemCount: visible.length,
+                  itemBuilder: (context, i) {
+                    final m = visible[i];
+                    final ratingVal = double.tryParse(m.rating ?? '');
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _open(m),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: TextField(
-                              controller: _searchCtrl,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(Icons.search),
-                                hintText: 'Buscar película (${visible.length})',
-                                suffixIcon: _searchCtrl.text.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        tooltip: 'Limpiar búsqueda',
-                                        icon: const Icon(Icons.close, size: 18),
-                                        onPressed: () {
-                                          _searchCtrl.clear();
-                                          _searchTimer?.cancel();
-                                          setState(() => _search = '');
-                                        },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
+                                ),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    _poster(m.icon),
+                                    if (ratingVal != null && ratingVal > 0)
+                                      Positioned(
+                                        top: 6,
+                                        left: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.72),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            '★ ${ratingVal.toStringAsFixed(1)}',
+                                            style: const TextStyle(
+                                              color: Colors.amber,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
                                       ),
+                                    Positioned(
+                                      top: 2,
+                                      right: 2,
+                                      child: IconButton(
+                                        iconSize: 18,
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.black54,
+                                        ),
+                                        icon: Icon(
+                                          _favs.contains('m${m.id}')
+                                              ? Icons.star
+                                              : Icons.star_border,
+                                          color: Colors.amber,
+                                        ),
+                                        onPressed: () => _toggleFav(m),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              onChanged: _onSearchChanged,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          DropdownButton<String>(
-                            value: _sort,
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'recent',
-                                child: Text('Recientes'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'rating',
-                                child: Text('Mejor valoradas'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'name',
-                                child: Text('Nombre A-Z'),
-                              ),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setState(() => _sort = v);
-                            },
+                          const SizedBox(height: 6),
+                          Text(
+                            m.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                    Expanded(
-                      child: GridView.builder(
-                        padding: const EdgeInsets.all(12),
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 170,
-                          childAspectRatio: 0.6,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: visible.length,
-                        itemBuilder: (context, i) {
-                          final m = visible[i];
-                          final ratingVal = double.tryParse(m.rating ?? '');
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => _open(m),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                      ),
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          _poster(m.icon),
-                                          if (ratingVal != null && ratingVal > 0)
-                                            Positioned(
-                                              top: 6,
-                                              left: 6,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 2,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.72),
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  '★ ${ratingVal.toStringAsFixed(1)}',
-                                                  style: const TextStyle(
-                                                    color: Colors.amber,
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          Positioned(
-                                            top: 2,
-                                            right: 2,
-                                            child: IconButton(
-                                              iconSize: 18,
-                                              style: IconButton.styleFrom(
-                                                backgroundColor: Colors.black54,
-                                              ),
-                                              icon: Icon(
-                                                _favs.contains('m${m.id}')
-                                                    ? Icons.star
-                                                    : Icons.star_border,
-                                                color: Colors.amber,
-                                              ),
-                                              onPressed: () => _toggleFav(m),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  m.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
+            ],
+          );
+
+          if (compact) return mainContent;
+
+          return Row(
+            children: [
+              SizedBox(width: 260, child: _categoryList()),
+              const VerticalDivider(width: 1),
+              Expanded(child: mainContent),
             ],
           );
         },

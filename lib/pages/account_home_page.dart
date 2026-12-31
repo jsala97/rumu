@@ -94,6 +94,33 @@ class _AccountHomePageState extends State<AccountHomePage> {
     if (!widget.source.supportsVod) return channels;
     final info = widget.source.accountInfo;
 
+    final stack = IndexedStack(
+      index: _index,
+      children: [
+        channels,
+        _moviesOpened
+            ? MoviesPage(
+                source: widget.source,
+                accountId: widget.accountId,
+              )
+            : const SizedBox.shrink(),
+        _seriesOpened
+            ? SeriesPage(
+                source: widget.source,
+                accountId: widget.accountId,
+              )
+            : const SizedBox.shrink(),
+        _index == 3
+            ? ContinuePage(
+                source: widget.source,
+                accountId: widget.accountId,
+              )
+            : const SizedBox.shrink(),
+      ],
+    );
+
+    final compact = MediaQuery.sizeOf(context).width < 700;
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
@@ -101,98 +128,103 @@ class _AccountHomePageState extends State<AccountHomePage> {
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
-          body: Row(
-            children: [
-              NavigationRail(
-                selectedIndex: _index,
-                labelType: NavigationRailLabelType.all,
-                leading: Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
-                  child: IconButton(
-                    tooltip: 'Búsqueda global (Ctrl+K)',
-                    icon: const Icon(Icons.search),
-                    onPressed: _openGlobalSearch,
-                  ),
-                ),
-                onDestinationSelected: (i) => setState(() {
-                  _index = i;
-                  if (i == 1) _moviesOpened = true;
-                  if (i == 2) _seriesOpened = true;
-                }),
-                trailing: Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (info != null)
-                            IconButton(
-                              tooltip: 'Estado de la cuenta',
-                              icon: const Icon(Icons.badge_outlined),
-                              onPressed: () => _showAccountInfo(info),
-                            ),
-                          IconButton(
-                            tooltip: 'Cambiar de cuenta',
-                            icon: const Icon(Icons.logout),
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
+        child: compact
+            ? Scaffold(
+                body: stack,
+                bottomNavigationBar: NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() {
+                    _index = i;
+                    if (i == 1) _moviesOpened = true;
+                    if (i == 2) _seriesOpened = true;
+                  }),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.live_tv),
+                      label: 'Directo',
                     ),
-                  ),
+                    NavigationDestination(
+                      icon: Icon(Icons.movie),
+                      label: 'Películas',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.tv),
+                      label: 'Series',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.history),
+                      label: 'Continuar',
+                    ),
+                  ],
                 ),
-                destinations: const [
-                  NavigationRailDestination(
-                    icon: Icon(Icons.live_tv),
-                    label: Text('En directo'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.movie),
-                    label: Text('Películas'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.tv),
-                    label: Text('Series'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.history),
-                    label: Text('Continuar'),
-                  ),
-                ],
-              ),
-              const VerticalDivider(width: 1),
-              Expanded(
-                child: IndexedStack(
-                  index: _index,
+              )
+            : Scaffold(
+                body: Row(
                   children: [
-                    channels,
-                    _moviesOpened
-                        ? MoviesPage(
-                            source: widget.source,
-                            accountId: widget.accountId,
-                          )
-                        : const SizedBox.shrink(),
-                    _seriesOpened
-                        ? SeriesPage(
-                            source: widget.source,
-                            accountId: widget.accountId,
-                          )
-                        : const SizedBox.shrink(),
-                    _index == 3
-                        ? ContinuePage(
-                            source: widget.source,
-                            accountId: widget.accountId,
-                          )
-                        : const SizedBox.shrink(),
+                    NavigationRail(
+                      selectedIndex: _index,
+                      labelType: NavigationRailLabelType.all,
+                      leading: Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 4),
+                        child: IconButton(
+                          tooltip: 'Búsqueda global (Ctrl+K)',
+                          icon: const Icon(Icons.search),
+                          onPressed: _openGlobalSearch,
+                        ),
+                      ),
+                      onDestinationSelected: (i) => setState(() {
+                        _index = i;
+                        if (i == 1) _moviesOpened = true;
+                        if (i == 2) _seriesOpened = true;
+                      }),
+                      trailing: Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (info != null)
+                                  IconButton(
+                                    tooltip: 'Estado de la cuenta',
+                                    icon: const Icon(Icons.badge_outlined),
+                                    onPressed: () => _showAccountInfo(info),
+                                  ),
+                                IconButton(
+                                  tooltip: 'Cambiar de cuenta',
+                                  icon: const Icon(Icons.logout),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      destinations: const [
+                        NavigationRailDestination(
+                          icon: Icon(Icons.live_tv),
+                          label: Text('En directo'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.movie),
+                          label: Text('Películas'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.tv),
+                          label: Text('Series'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.history),
+                          label: Text('Continuar'),
+                        ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: stack),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }

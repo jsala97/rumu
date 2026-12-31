@@ -162,7 +162,7 @@ class _GuidePageState extends State<GuidePage> {
   }
 
   // Barra superior: volver, fecha, buscador rápido y botones de hora.
-  Widget _topBar(ColorScheme cs) {
+  Widget _topBar(ColorScheme cs, bool compact) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       child: Row(
@@ -193,30 +193,32 @@ class _GuidePageState extends State<GuidePage> {
               ),
             ),
           ),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 240,
-            child: TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 18),
-                hintText: 'Filtrar canales...',
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                suffixIcon: _filter.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _filter = '');
-                        },
-                      ),
+          if (!compact) ...[
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 240,
+              child: TextField(
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  hintText: 'Filtrar canales...',
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  suffixIcon: _filter.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _filter = '');
+                          },
+                        ),
+                ),
+                onChanged: (v) => setState(() => _filter = v),
               ),
-              onChanged: (v) => setState(() => _filter = v),
             ),
-          ),
+          ],
           const Spacer(),
           IconButton(
             tooltip: 'Una hora antes',
@@ -634,11 +636,12 @@ class _GuidePageState extends State<GuidePage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 700;
     final visible = _filteredChannels;
     final content = Column(
       children: [
-        _topBar(cs),
-        _previewHeader(visible, cs),
+        _topBar(cs, compact),
+        if (!compact) _previewHeader(visible, cs),
         Expanded(child: _grid(visible)),
       ],
     );
