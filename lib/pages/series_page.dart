@@ -26,11 +26,13 @@ class _SeriesPageState extends State<SeriesPage> {
   String? _cat;
   String _q = '';
   String _sort = 'recent';
+  final _searchCtrl = TextEditingController();
   Timer? _searchTimer;
 
   @override
   void dispose() {
     _searchTimer?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -160,9 +162,28 @@ class _SeriesPageState extends State<SeriesPage> {
     final future = _loadSeries(s);
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.name),
-        content: SizedBox(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          final isFav = _favs.contains('s${s.id}');
+          return AlertDialog(
+            title: Row(
+              children: [
+                Expanded(child: Text(s.name)),
+                IconButton(
+                  tooltip:
+                      isFav ? 'Quitar de favoritas' : 'Añadir a favoritas',
+                  icon: Icon(
+                    isFav ? Icons.star : Icons.star_border,
+                    color: Colors.amber,
+                  ),
+                  onPressed: () async {
+                    await _toggleFav(s);
+                    setDialog(() {});
+                  },
+                ),
+              ],
+            ),
+            content: SizedBox(
           width: 680,
           height: 420,
           child: Row(
@@ -201,6 +222,8 @@ class _SeriesPageState extends State<SeriesPage> {
             child: const Text('Cerrar'),
           ),
         ],
+          );
+        },
       ),
     );
   }  
@@ -358,10 +381,21 @@ class _SeriesPageState extends State<SeriesPage> {
                   children: [
                     Expanded(
                       child: TextField(
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Buscar serie',
-                          border: OutlineInputBorder(),
+                        controller: _searchCtrl,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: 'Buscar serie (${visible.length})',
+                          suffixIcon: _searchCtrl.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Limpiar búsqueda',
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    _searchTimer?.cancel();
+                                    setState(() => _q = '');
+                                  },
+                                ),
                         ),
                         onChanged: _onSearchChanged,
                       ),

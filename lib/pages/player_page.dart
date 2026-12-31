@@ -77,6 +77,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _tracksApplied = false;
   bool _usedFallback = false;
   int _retries = 0;
+  double _volumeBeforeMute = 100;
   Duration _lastPos = Duration.zero;
   static const _maxRetries = 3;
   static const _rates = [0.75, 1.0, 1.25, 1.5, 2.0];
@@ -523,17 +524,39 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  void _toggleMute() {
+    final cur = player.state.volume;
+    if (cur > 0) {
+      _volumeBeforeMute = cur;
+      player.setVolume(0);
+      _showOsd('Silenciado');
+    } else {
+      final target = _volumeBeforeMute > 0 ? _volumeBeforeMute : 100.0;
+      player.setVolume(target);
+      _showOsd('Volumen: ${target.round()}%');
+    }
+  }
+
+  void _stepVolume(double delta) {
+    final next = (player.state.volume + delta).clamp(0.0, 100.0).toDouble();
+    if (next > 0) _volumeBeforeMute = next;
+    player.setVolume(next);
+    _showOsd(next == 0 ? 'Silenciado' : 'Volumen: ${next.round()}%');
+  }
+
+  void _reloadStream() {
+    _showOsd('Recargando...');
+    _openChannel();
+  }
+
   Map<ShortcutActivator, VoidCallback> get _shortcuts => {
         const SingleActivator(LogicalKeyboardKey.space): () =>
             player.playOrPause(),
-        const SingleActivator(LogicalKeyboardKey.keyM): () =>
-            player.setVolume(player.state.volume > 0 ? 0 : 100),
+        const SingleActivator(LogicalKeyboardKey.keyM): _toggleMute,
         const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-            player.setVolume(
-                (player.state.volume + 5).clamp(0.0, 100.0).toDouble()),
+            _stepVolume(5),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-            player.setVolume(
-                (player.state.volume - 5).clamp(0.0, 100.0).toDouble()),
+            _stepVolume(-5),
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => player.seek(
             player.state.position - const Duration(seconds: 10)),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => player.seek(
@@ -542,6 +565,7 @@ class _PlayerPageState extends State<PlayerPage> {
             _changeChannel(-1),
         const SingleActivator(LogicalKeyboardKey.pageDown): () =>
             _changeChannel(1),
+        const SingleActivator(LogicalKeyboardKey.keyR): _reloadStream,
         const SingleActivator(LogicalKeyboardKey.keyI): _showGuide,
         const SingleActivator(LogicalKeyboardKey.keyS): _showTracks,
         const SingleActivator(LogicalKeyboardKey.keyA): _cycleFit,

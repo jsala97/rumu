@@ -88,4 +88,9 @@ class ProgressStore {
     m.remove(id);
     await _write(acc, m);
   }
+
+  static Future<void> clear(String acc) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key(acc));
+  }
 }

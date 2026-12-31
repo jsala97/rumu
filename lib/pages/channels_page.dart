@@ -43,6 +43,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
   List<String> _recents = [];
   String? _selectedCat;
   String _search = '';
+  final _searchCtrl = TextEditingController();
   Timer? _searchTimer;
 
   Epg? _epg;
@@ -65,6 +66,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
   @override
   void dispose() {
     _searchTimer?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -383,13 +385,41 @@ class _ChannelsPageState extends State<ChannelsPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.all(8),
-                      child: TextField(
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Buscar canal',
-                          border: OutlineInputBorder(),
-                        ),
-                        onChanged: _onSearchChanged,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchCtrl,
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search),
+                                hintText: 'Buscar canal',
+                                suffixIcon: _searchCtrl.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Limpiar búsqueda',
+                                        icon: const Icon(Icons.close, size: 18),
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          _searchTimer?.cancel();
+                                          setState(() => _search = '');
+                                        },
+                                      ),
+                              ),
+                              onChanged: _onSearchChanged,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${visible.length}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                       ),
                     ),
                     if (_epgStatus() != null)

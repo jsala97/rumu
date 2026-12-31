@@ -46,11 +46,47 @@ class _ContinuePageState extends State<ContinuePage> {
     _reload();
   }
 
+  Future<void> _clearAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Limpiar historial'),
+        content: const Text(
+          '¿Seguro que quieres quitar todos los elementos de "Continuar viendo"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Limpiar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ProgressStore.clear(widget.accountId);
+    _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _items;
     return Scaffold(
-      appBar: AppBar(title: const Text('Continuar viendo')),
+      appBar: AppBar(
+        title: const Text('Continuar viendo'),
+        actions: [
+          if (items != null && items.isNotEmpty)
+            TextButton.icon(
+              onPressed: _clearAll,
+              icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+              label: const Text('Limpiar todo'),
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: items == null
           ? const Center(child: CircularProgressIndicator())
           : items.isEmpty
@@ -59,7 +95,11 @@ class _ContinuePageState extends State<ContinuePage> {
                   children: [
                     for (final e in items)
                       ListTile(
-                        leading: const Icon(Icons.play_circle_outline),
+                        leading: Icon(
+                          e.id.startsWith('e')
+                              ? Icons.tv
+                              : Icons.movie_outlined,
+                        ),
                         title: Text(e.name,
                             maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Column(

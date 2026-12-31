@@ -23,6 +23,7 @@ class _MoviesPageState extends State<MoviesPage> {
   String? _selectedCat;
   String _search = '';
   String _sort = 'recent';
+  final _searchCtrl = TextEditingController();
   Timer? _searchTimer;
 
   CategoryPrefs _catPrefs = CategoryPrefs({}, []);
@@ -33,6 +34,7 @@ class _MoviesPageState extends State<MoviesPage> {
   @override
   void dispose() {
     _searchTimer?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -143,9 +145,28 @@ class _MoviesPageState extends State<MoviesPage> {
     final future = _loadInfo(m);
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(m.name),
-        content: SizedBox(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          final isFav = _favs.contains('m${m.id}');
+          return AlertDialog(
+            title: Row(
+              children: [
+                Expanded(child: Text(m.name)),
+                IconButton(
+                  tooltip:
+                      isFav ? 'Quitar de favoritas' : 'Añadir a favoritas',
+                  icon: Icon(
+                    isFav ? Icons.star : Icons.star_border,
+                    color: Colors.amber,
+                  ),
+                  onPressed: () async {
+                    await _toggleFav(m);
+                    setDialog(() {});
+                  },
+                ),
+              ],
+            ),
+            content: SizedBox(
           width: 640,
           height: 360,
           child: Row(
@@ -198,6 +219,8 @@ class _MoviesPageState extends State<MoviesPage> {
             },
           ),
         ],
+          );
+        },
       ),
     );
   }
@@ -292,10 +315,21 @@ class _MoviesPageState extends State<MoviesPage> {
                         children: [
                           Expanded(
                             child: TextField(
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search),
-                                hintText: 'Buscar película',
-                                border: OutlineInputBorder(),
+                              controller: _searchCtrl,
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search),
+                                hintText: 'Buscar película (${visible.length})',
+                                suffixIcon: _searchCtrl.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'Limpiar búsqueda',
+                                        icon: const Icon(Icons.close, size: 18),
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          _searchTimer?.cancel();
+                                          setState(() => _search = '');
+                                        },
+                                      ),
                               ),
                               onChanged: _onSearchChanged,
                             ),

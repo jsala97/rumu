@@ -132,6 +132,7 @@ class _AccountsPageState extends State<AccountsPage> {
     final pass = TextEditingController(text: existing?.pass ?? '');
     final epg = TextEditingController(text: existing?.epgUrl ?? '');
     var type = existing?.type ?? AccountType.xtream;
+    var showPass = false;
 
     try {
       final ok = await showDialog<bool>(
@@ -183,9 +184,22 @@ class _AccountsPageState extends State<AccountsPage> {
                     ),
                     TextField(
                       controller: pass,
-                      obscureText: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Contraseña'),
+                      obscureText: !showPass,
+                      decoration: InputDecoration(
+                        labelText: 'Contraseña',
+                        suffixIcon: IconButton(
+                          tooltip: showPass
+                              ? 'Ocultar contraseña'
+                              : 'Mostrar contraseña',
+                          icon: Icon(
+                            showPass
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
+                          onPressed: () =>
+                              setLocal(() => showPass = !showPass),
+                        ),
+                      ),
                     ),
                   ] else
                     TextField(

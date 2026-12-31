@@ -12,7 +12,7 @@ Reproduce las listas que tú añadas (Xtream Codes o M3U). **No incluye canales 
   - Opción para abrir automáticamente la última cuenta al iniciar.
 - **Directo y guía (EPG)**:
   - Buscador con respuesta rápida, favoritos, recientes y barra de progreso del programa en emisión.
-  - Parrilla EPG integrada (actualización en vivo) y soporte de guías comprimidas `.xml.gz`.
+  - Parrilla EPG integrada con **mini-reproductor en vivo**, ficha completa del programa, logos, filtro interno y soporte de guías comprimidas `.xml.gz`.
   - Formato de stream configurable (`.m3u8` / `.ts`) con cambio automático si falla y **reconexión automática** ante cortes.
 - **Películas y series**:
   - Ordenación por recientes, mejor valoradas o nombre, etiquetas de valoración y favoritos.
@@ -76,6 +76,7 @@ flutter build windows --release
 | AvPág / RePág | Canal siguiente / anterior |
 | C             | Panel de canales/episodios |
 | A             | Ajuste de imagen           |
+| R             | Recargar stream            |
 | I             | Guía del canal             |
 | S             | Audio y subtítulos         |
 | F / F11 / Esc | Pantalla completa / cerrar |
